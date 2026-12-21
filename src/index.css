@@ -1,0 +1,100 @@
+@import "tailwindcss";
+@font-face {
+  font-family: "KFGQPC Hafs";
+  src: url("/fonts/uthmanic-hafs.otf") format("opentype");
+  font-display: swap;
+}
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-brand: #123D32;
+  --color-gold: #D4AF67;
+  --color-ivory: #F7F4EA;
+  --font-sans: "Inter Variable", system-ui, sans-serif;
+  --font-arabic: "Noto Naskh Arabic", "Amiri Quran", serif;
+  --font-quran: "KFGQPC Hafs", "Amiri Quran", "Noto Naskh Arabic", serif;
+}
+
+:root {
+  --background: #F7F4EA;
+  --foreground: #25352E;
+  --card: #FFFFFF;
+  --card-foreground: #25352E;
+  --primary: #123D32;
+  --primary-foreground: #F7F4EA;
+  --secondary: #EDE7D3;
+  --secondary-foreground: #123D32;
+  --muted: #EDE7D3;
+  --muted-foreground: #5F6F67;
+  --accent: #D4AF67;
+  --accent-foreground: #123D32;
+  --destructive: #B3342B;
+  --border: #DDD6BF;
+  --input: #DDD6BF;
+  --ring: #D4AF67;
+}
+.dark {
+  --background: #0C1F19;
+  --foreground: #F1EEDF;
+  --card: #123D32;
+  --card-foreground: #F1EEDF;
+  --primary: #D4AF67;
+  --primary-foreground: #0C1F19;
+  --secondary: #1A4A3D;
+  --secondary-foreground: #F1EEDF;
+  --muted: #1A4A3D;
+  --muted-foreground: #A9B8B0;
+  --accent: #D4AF67;
+  --accent-foreground: #0C1F19;
+  --destructive: #E5776F;
+  --border: #25564A;
+  --input: #25564A;
+  --ring: #D4AF67;
+}
+
+@layer base {
+  * { border-color: var(--border); }
+  html { -webkit-tap-highlight-color: transparent; }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    min-height: 100dvh;
+  }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  [dir="rtl"] .rtl-flip { transform: scaleX(-1); }
+}
+
+.quran-text {
+  font-family: var(--font-quran);
+  direction: rtl;
+  line-height: 2.4;
+  font-feature-settings: "liga", "calt", "mark", "mkmk";
+}
+.mushaf-line {
+  display: flex;
+  justify-content: space-between;
+  direction: rtl;
+  white-space: nowrap;
+}
+.mushaf-line.centered { justify-content: center; gap: 0.5em; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
