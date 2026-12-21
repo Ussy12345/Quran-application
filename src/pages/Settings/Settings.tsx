@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input"
 import { Select } from "@/components/ui/select"
 import { useAuth } from "@/app/AuthProvider"
 import { usePrefs } from "@/app/prefs"
+import { useScript } from "@/hooks/useScript"
 import { useLive } from "@/hooks/useLive"
 import { useReciter } from "@/hooks/useReciter"
 import { getDB, kvGet, clearAllLocal } from "@/services/offline/db"
@@ -23,6 +24,7 @@ export default function Settings() {
   const { prefs, update, t } = usePrefs()
   const { user, signOut } = useAuth()
   const nav = useNavigate()
+  const { script, setScript } = useScript()
   const goals = useLive(getGoals, [])
   const sync = useLive(getSyncStatus, [])
   const { reciters, selected, select } = useReciter()
@@ -101,6 +103,13 @@ export default function Settings() {
             <input type="range" min={0.8} max={1.6} step={0.1} value={prefs.arabic_font_scale} onChange={(e) => void update({ arabic_font_scale: Number(e.target.value) })} className="w-full" />
           </label>
           <p lang="ar" dir="rtl" className="quran-text text-center text-muted-foreground" style={{ fontSize: "calc(1.4rem * var(--quran-scale, 1))" }}>اللغة العربية</p>
+          <label className="block text-sm">Quran script
+            <Select value={script} onChange={(e) => setScript(e.target.value as "madinah" | "indopak")}>
+              <option value="madinah">Madinah Mushaf (Uthmani)</option>
+              <option value="indopak">Indo-Pak</option>
+            </Select>
+          </label>
+          <p className="text-xs text-muted-foreground">Indo-Pak shows the provider’s Indo-Pak text with the Madinah page and line breaks. For the true Nastaliq look, add an Indo-Pak Quran font (see public/fonts/README-indopak.txt).</p>
           <label className="block text-sm">Preferred reciter
             <Select value={selected?.label ?? ""} onChange={(e) => void select(e.target.value)}>
               {reciters.map((r) => <option key={r.label} value={r.label} disabled={r.id === null}>{r.label}</option>)}

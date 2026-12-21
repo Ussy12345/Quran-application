@@ -13,6 +13,7 @@ export interface Word {
   position: number
   char_type_name: "word" | "end" | "pause" | string
   text_uthmani?: string
+  text_indopak?: string
   line_number?: number
   page_number?: number
 }
@@ -25,6 +26,7 @@ export interface Verse {
   juz_number: number
   hizb_number?: number
   text_uthmani: string
+  text_indopak?: string
   words?: Word[]
   translations?: { id: number; text: string; resource_id: number }[]
 }

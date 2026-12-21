@@ -1,55 +1,56 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
-import { ArrowLeft, Bookmark, Brain, ChevronLeft, ChevronRight, Headphones, Mic, Play, Rows3, Search, X, ZoomIn, ZoomOut } from "lucide-react"
+import { ArrowLeft, Bookmark, Brain, ChevronLeft, ChevronRight, Headphones, Loader2, Mic, Play, Rows3, Search, Type, X, ZoomIn, ZoomOut } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import AyahMarker from "@/components/quran/AyahMarker"
 import AudioControls from "@/components/audio/AudioControls"
 import { useAudio } from "@/components/audio/AudioProvider"
 import { usePrefs } from "@/app/prefs"
+import { useScript } from "@/hooks/useScript"
 import { useAsync } from "@/hooks/useAsync"
 import { useReciter } from "@/hooks/useReciter"
 import { useReadTracker } from "@/hooks/useReadTracker"
-import { getBismillahText, getChapters, getVerseByKey, getVersesByPage } from "@/services/quran/api"
+import { getBismillahText, getChapters, getVerseByKey, getVersesByPage, type Script } from "@/services/quran/api"
 import { setPosition, toggleBookmark } from "@/services/offline/repo"
 import { buildLines, buildRows } from "@/utils/mushaf"
 import { swipeDirection, type Pt } from "@/utils/swipe"
 import { clampPage, parseVerseKey, toArabicIndic, TOTAL_PAGES } from "@/utils/quran"
 import type { Chapter, Verse } from "@/types/quran"
 
-const RED = "#B3342B"
-const cache = new Map<number, Verse[]>()
-async function load(page: number): Promise<Verse[]> {
-  const hit = cache.get(page)
+const cache = new Map<string, Verse[]>()
+const ckey = (page: number, script: Script) => `${script}:${page}`
+async function load(page: number, script: Script): Promise<Verse[]> {
+  const k = ckey(page, script)
+  const hit = cache.get(k)
   if (hit) return hit
-  const v = await getVersesByPage(page)
-  cache.set(page, v)
-  if (cache.size > 12) cache.delete(cache.keys().next().value as number)
+  const v = await getVersesByPage(page, script)
+  cache.set(k, v)
+  if (cache.size > 40) cache.delete(cache.keys().next().value as string)
   return v
 }
 
-/** Ornamental border tile, drawn as an SVG so it needs no image file. */
-function frameTile(dark: boolean): string {
-  const c = dark
-    ? { bg: "#3A2323", a: "#D4AF67", b: "#14231D", d: "#8C6B2A" }
-    : { bg: "#F2C7C0", a: RED, b: "#FFF3DA", d: "#8E1F1F" }
-  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16'><rect width='16' height='16' fill='${c.bg}'/><path d='M8 1 15 8 8 15 1 8Z' fill='${c.a}'/><path d='M8 4.5 11.5 8 8 11.5 4.5 8Z' fill='${c.b}'/><circle cx='8' cy='8' r='1.3' fill='${c.d}'/></svg>`
-  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`
-}
-
 type Sheet = "none" | "audio" | "goto" | "verse"
+type Anim = "idle" | "out-next" | "out-prev" | "in-next" | "in-prev"
+const OUT_MS = 160
+const msg = (e: unknown) => (e instanceof Error ? e.message : "Could not load this page.")
 
 export default function MushafReader() {
   const { page: p } = useParams()
-  const page = clampPage(Number(p))
+  const page = clampPage(Number(p)) // where we are going
   const nav = useNavigate()
   const audio = useAudio()
   const { prefs } = usePrefs()
   const dark = prefs.theme === "dark"
+  const { script, setScript } = useScript()
+  const [notice, setNotice] = useState<string | null>(null)
   const { selected } = useReciter()
   const chapters = useAsync(getChapters, [])
   const bism = useAsync(getBismillahText, [])
-  const [verses, setVerses] = useState<Verse[] | undefined>(cache.get(page))
+
+  // `shown` is the page on screen. It only changes when the next page is ready, so the old page never goes blank.
+  const [shown, setShown] = useState<{ page: number; script: Script; verses?: Verse[] }>(() => ({ page, script, verses: cache.get(ckey(page, script)) }))
+  const [anim, setAnim] = useState<Anim>("idle")
   const [error, setError] = useState<string | null>(null)
   const [bars, setBars] = useState(false)
   const [sheet, setSheet] = useState<Sheet>("none")
@@ -60,22 +61,57 @@ export default function MushafReader() {
   const [fitPx, setFitPx] = useState(18)
   const [hint, setHint] = useState(() => !localStorage.getItem("qh-mushaf-hint"))
   const area = useRef<HTMLDivElement>(null)
+  const wrap = useRef<HTMLDivElement>(null)
   const pageEl = useRef<HTMLDivElement>(null)
+  const fitCache = useRef(new Map<string, number>())
+  const fontsOk = useRef(false)
 
+  const verses = shown.verses
+  const shownPage = shown.page
+
+  // Turn the page: animate the old one out while the new one loads, then animate the new one in.
   useEffect(() => {
-    let live = true
-    setError(null)
-    setSel(null)
-    setSheet("none")
-    const hit = cache.get(page)
-    if (hit) setVerses(hit)
-    else {
-      setVerses(undefined)
-      load(page).then((v) => live && setVerses(v)).catch((e: unknown) => live && setError(e instanceof Error ? e.message : "Could not load this page."))
+    let alive = true
+    const fetchIt = async (pg: number): Promise<{ verses: Verse[]; used: Script }> => {
+      try { return { verses: await load(pg, script), used: script } } catch (e) {
+        if (script === "indopak") {
+          setNotice("Indo-Pak text is not available from the Quran provider right now. Showing the Madinah script.")
+          return { verses: await load(pg, "madinah"), used: "madinah" }
+        }
+        throw e
+      }
     }
-    for (const n of [page + 1, page - 1]) if (n >= 1 && n <= TOTAL_PAGES) void load(n).catch(() => undefined)
-    return () => { live = false }
-  }, [page])
+    if (script === "madinah") setNotice(null)
+    if (shown.page === page) {
+      if (shown.verses && shown.script === script) return
+      setError(null)
+      fetchIt(page).then((r) => alive && setShown({ page, script: r.used, verses: r.verses })).catch((e: unknown) => alive && setError(msg(e)))
+      return () => { alive = false }
+    }
+    const dir = page > shown.page ? "next" : "prev"
+    setError(null); setSel(null); setSheet("none")
+    setAnim(dir === "next" ? "out-next" : "out-prev")
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+    const wait = new Promise<void>((r) => setTimeout(r, reduce ? 0 : OUT_MS))
+    Promise.all([wait, fetchIt(page)])
+      .then(([, r]) => {
+        if (!alive) return
+        wrap.current?.style.removeProperty("--drag")
+        setShown({ page, script: r.used, verses: r.verses })
+        setAnim(dir === "next" ? "in-next" : "in-prev")
+        setTimeout(() => setAnim((a) => (a.startsWith("in") ? "idle" : a)), 300)
+      })
+      .catch((e: unknown) => { if (alive) { setError(msg(e)); setAnim("idle") } })
+    return () => { alive = false }
+  }, [page, script]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Warm the neighbouring pages (also saved on the device) so the next swipe is instant.
+  useEffect(() => {
+    if (!shown.verses) return
+    const order = [1, -1, 2, -2, 3].map((d) => shown.page + d).filter((n) => n >= 1 && n <= TOTAL_PAGES)
+    const timers = order.map((n, i) => setTimeout(() => void load(n, shown.script).catch(() => undefined), i * 350))
+    return () => timers.forEach(clearTimeout)
+  }, [shown.page, shown.script, shown.verses])
 
   useLayoutEffect(() => {
     const el = area.current
@@ -88,27 +124,46 @@ export default function MushafReader() {
 
   const byId = useMemo(() => new Map((chapters.data ?? []).map((c) => [c.id, c] as [number, Chapter])), [chapters.data])
   const lines = useMemo(() => (verses ? buildLines(verses) : null), [verses])
-  const rows = useMemo(() => (lines ? buildRows(lines, page, (s) => byId.get(s)?.bismillah_pre ?? false) : null), [lines, page, byId])
+  const rows = useMemo(() => (lines ? buildRows(lines, shownPage, (s) => byId.get(s)?.bismillah_pre ?? false) : null), [lines, shownPage, byId])
 
   const first = verses?.[0]
   const firstRef = first ? parseVerseKey(first.verse_key) : null
-  useReadTracker(verses ? page : null, firstRef?.surah)
+  useReadTracker(verses ? shownPage : null, firstRef?.surah)
   useEffect(() => {
-    if (firstRef) void setPosition({ surah: firstRef.surah, ayah: firstRef.ayah, page, mode: "mushaf" })
-  }, [firstRef?.surah, firstRef?.ayah, page]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (firstRef) void setPosition({ surah: firstRef.surah, ayah: firstRef.ayah, page: shownPage, mode: "mushaf" })
+  }, [firstRef?.surah, firstRef?.ayah, shownPage]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Fit the font so the widest line exactly fills the screen width.
+  // Fit the font so the widest line exactly fills the screen. Binary search = a handful of measurements, not dozens.
   const fit = useCallback(() => {
     const el = pageEl.current
     if (!el || !rows || size.w === 0) return
-    let px = 44
-    el.style.fontSize = px + "px"
-    const over = () => [...el.querySelectorAll<HTMLElement>(".mushaf-line")].some((l) => l.scrollWidth > l.clientWidth + 1)
-    while (px > 11 && over()) { px -= 0.5; el.style.fontSize = px + "px" }
+    const key = `${shown.script}|${shownPage}|${Math.round(size.w)}`
+    let px = fontsOk.current ? fitCache.current.get(key) : undefined
+    if (px === undefined) {
+      const over = (v: number) => {
+        el.style.fontSize = v + "px"
+        return [...el.querySelectorAll<HTMLElement>(".mushaf-line")].some((l) => l.scrollWidth > l.clientWidth + 1)
+      }
+      let lo = 11, hi = 44
+      if (!over(hi)) lo = hi
+      else while (hi - lo > 0.4) { const mid = (lo + hi) / 2; if (over(mid)) hi = mid; else lo = mid }
+      px = lo
+      if (fontsOk.current) fitCache.current.set(key, px)
+    }
     el.style.fontSize = px * zoom + "px"
-    setFitPx((c) => (Math.abs(c - px) > 0.01 ? px : c))
-  }, [rows, size.w, zoom])
-  useLayoutEffect(() => { fit(); void document.fonts?.ready.then(fit) }, [fit])
+    setFitPx((c) => (Math.abs(c - px!) > 0.01 ? px! : c))
+  }, [rows, size.w, zoom, shownPage, shown.script])
+  useLayoutEffect(() => { fit() }, [fit])
+  useEffect(() => {
+    let alive = true
+    void Promise.all([document.fonts?.load('24px "KFGQPC Hafs"'), document.fonts?.ready]).catch(() => undefined).then(() => {
+      if (!alive) return
+      fontsOk.current = true
+      fitCache.current.clear()
+      fit()
+    })
+    return () => { alive = false }
+  }, [fit])
 
   const go = useCallback((n: number) => nav(`/quran/mushaf/${clampPage(n)}`, { replace: true }), [nav])
   const live = useRef({ go, page, zoom })
@@ -124,19 +179,40 @@ export default function MushafReader() {
     return () => window.removeEventListener("keydown", onKey)
   }, [])
 
-  // Swipe: decided while the finger moves, so it works even if the browser later cancels the touch.
+  // Swipe: the page follows your finger straight away, and the turn starts as soon as the swipe is clear.
   useEffect(() => {
     const el = area.current
     if (!el) return
     let start: Pt | null = null
     let done = false
-    const ts = (e: TouchEvent) => { start = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; done = false }
+    let drag = 0
+    const reset = (smooth: boolean) => {
+      const w = wrap.current
+      if (!w) return
+      w.style.transition = smooth ? "transform 0.18s ease, opacity 0.18s ease" : "none"
+      w.style.transform = ""
+      w.style.opacity = ""
+    }
+    const ts = (e: TouchEvent) => { start = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; done = false; drag = 0 }
     const tm = (e: TouchEvent) => {
       if (!start || done || live.current.zoom > 1 || e.touches.length !== 1) return
-      const d = swipeDirection(start, { x: e.touches[0].clientX, y: e.touches[0].clientY })
-      if (d) { done = true; live.current.go(live.current.page + (d === "next" ? 1 : -1)) }
+      const now = { x: e.touches[0].clientX, y: e.touches[0].clientY }
+      const dx = now.x - start.x
+      const dy = now.y - start.y
+      const d = swipeDirection(start, now)
+      if (d) {
+        done = true
+        wrap.current?.style.setProperty("--drag", `${drag}px`)
+        reset(false)
+        live.current.go(live.current.page + (d === "next" ? 1 : -1))
+      } else if (wrap.current && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) {
+        drag = dx * 0.45
+        wrap.current.style.transition = "none"
+        wrap.current.style.transform = `translateX(${drag}px)`
+        wrap.current.style.opacity = String(1 - Math.min(Math.abs(dx) / 500, 0.3))
+      }
     }
-    const te = () => { start = null }
+    const te = () => { if (!done) reset(true); start = null }
     el.addEventListener("touchstart", ts, { passive: true })
     el.addEventListener("touchmove", tm, { passive: true })
     el.addEventListener("touchend", te)
@@ -171,32 +247,39 @@ export default function MushafReader() {
   const arabicSurah = firstRef ? byId.get(firstRef.surah)?.name_arabic ?? "" : ""
 
   const rowCount = rows?.length ?? 15
-  const naturalH = rowCount * fitPx * zoom * 2.1
-  const availH = Math.max(0, size.h - 24)
-  const pageH = page <= 2 ? Math.min(availH, naturalH * 1.4) : Math.max(availH, naturalH)
+  const naturalH = rowCount * fitPx * zoom * (shown.script === "indopak" ? 3 : 2.1)
+  const availH = Math.max(0, size.h - 8)
+  const pageH = shownPage <= 2 ? Math.min(availH, naturalH * 1.4) : Math.max(availH, naturalH)
+  const turning = page !== shownPage
 
   const paper = dark ? "#14231D" : "#FFF8E6"
   const ink = dark ? "#F2EBD3" : "#111111"
+  const muted = dark ? "#9DB0A6" : "#6B7A72"
   const wordCls = (key: string) =>
     audio.currentKey === key ? (dark ? "bg-[#8A7418]/70" : "bg-[#FFE066]/85")
-      : sel === key ? (dark ? "bg-[#5A3A3A]" : "bg-[#F4CFC9]/80") : ""
-  const vars = { "--page-paper": paper, "--banner-bg": dark ? "#3B2A2A" : "#F4CFC9", background: paper, color: ink } as CSSProperties
+      : sel === key ? (dark ? "bg-[#3C4F46]" : "bg-[#EFE6C8]") : ""
+  const vars = {
+    "--page-paper": paper, "--ayah-ring": dark ? "#7FC8A0" : "#2F7D5B", "--ayah-fill": dark ? "#1D3A2E" : "#E4F1E8", "--ayah-num": dark ? "#CDE9D8" : "#1B4D38", "--chip-bg": dark ? "#1D3A2E" : "#E4F1E8",
+    "--banner-bg": dark ? "#1F3A30" : "#E4F1E8", "--banner-line": dark ? "#3E7A5C" : "#8FC4A8",
+    background: paper, color: ink,
+  } as CSSProperties
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col" style={vars}>
-      {/* header, like the printed page: Juz on the right, Surah on the left */}
-      <div onClick={() => setBars((b) => !b)} dir="rtl" className="flex shrink-0 items-center justify-between px-3 pb-1.5 pt-[calc(0.35rem+env(safe-area-inset-top))] font-arabic text-sm">
-        <span className="rounded-md px-3 py-0.5" style={{ border: `1px solid ${RED}`, background: "var(--banner-bg)" }}>{first ? `الجزء ${toArabicIndic(first.juz_number)}` : "\u00a0"}</span>
-        <span className="rounded-md px-3 py-0.5" style={{ border: `1px solid ${RED}`, background: "var(--banner-bg)" }}>{arabicSurah ? `سورة ${arabicSurah}` : "\u00a0"}</span>
+      <div onClick={() => setBars((b) => !b)} dir="rtl" className="flex shrink-0 items-center justify-between px-4 pb-1 pt-[calc(0.4rem+env(safe-area-inset-top))] font-arabic text-sm" style={{ color: muted }}>
+        <span className="rounded-full px-3 py-0.5" style={{ background: "var(--chip-bg)" }}>{first ? `الجزء ${toArabicIndic(first.juz_number)}` : "\u00a0"}</span>
+        <span className="rounded-full px-3 py-0.5" style={{ background: "var(--chip-bg)" }}>{arabicSurah ? `سورة ${arabicSurah}` : "\u00a0"}</span>
       </div>
 
+      {notice && <div className="mx-3 mb-1 rounded bg-[#EFE6C8] px-3 py-1 text-xs text-[#5A4A1A]">{notice}</div>}
+
       <div ref={area} className={`relative min-h-0 flex-1 overscroll-contain ${zoom > 1 ? "overflow-auto" : "overflow-y-auto overflow-x-hidden"}`}
-        style={{ touchAction: zoom > 1 ? "pan-x pan-y" : "pan-y" }}
+        style={{ touchAction: zoom > 1 ? "pan-x pan-y" : "pan-y", perspective: 1400 }}
         onClick={() => { if (sheet === "none") { setBars((b) => !b); setSel(null) } else setSheet("none") }}>
         {error && (
           <div role="alert" className="mx-auto mt-16 flex max-w-xs flex-col items-center gap-3 text-center text-sm">
             <p>{error}</p>
-            <Button onClick={() => { cache.delete(page); setVerses(undefined); setError(null); void load(page).then(setVerses).catch((e: unknown) => setError(e instanceof Error ? e.message : "Failed")) }}>Try again</Button>
+            <Button onClick={() => { cache.delete(ckey(page, script)); setError(null); void load(page, script).then((v) => setShown({ page, script, verses: v })).catch((e: unknown) => setError(msg(e))) }}>Try again</Button>
           </div>
         )}
         {!verses && !error && (
@@ -206,41 +289,45 @@ export default function MushafReader() {
         )}
 
         {verses && (
-          <div className="mx-1.5 rounded-sm" style={{ width: zoom > 1 ? `${zoom * 100}%` : "calc(100% - 0.75rem)", padding: 6, backgroundImage: frameTile(dark), backgroundSize: "16px 16px" }}>
-            <div style={{ background: paper, border: `1.5px solid ${RED}`, outline: `1px solid ${dark ? "#D4AF67" : "#8E1F1F"}`, outlineOffset: "-4px" }}>
-              <div ref={pageEl} lang="ar" className="quran-text select-none px-1.5"
-                style={{ height: pageH, lineHeight: 1.6, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gridTemplateRows: `repeat(${rowCount}, minmax(0, 1fr))`, alignContent: page <= 2 ? "center" : undefined }}>
-                {rows ? rows.map((r, i) => {
-                  if (r.kind === "empty") return <div key={i} />
-                  if (r.kind === "banner") return <Banner key={i} ch={byId.get(r.surah)} bism={r.withBism ? bism.data : undefined} />
-                  if (r.kind === "bism") return <div key={i} className="flex items-center justify-center" style={{ fontSize: "0.95em" }}>{bism.data}</div>
-                  const centered = r.line.words.length <= 3
-                  return (
-                    <div key={i} className="flex flex-col justify-center">
-                      {r.bannerAbove && <Banner ch={byId.get(r.bannerAbove)} />}
-                      <div className={`mushaf-line items-center ${centered ? "centered" : ""}`}>
-                        {r.line.words.map((w, k) => (
-                          <span key={k} className={`rounded-[3px] ${centered ? "" : "text-center"} ${wordCls(w.key)}`} style={centered ? undefined : { flex: "1 1 auto" }}
-                            onClick={(e) => { e.stopPropagation(); setSel(w.key); setSheet("verse"); setBars(false) }}>
-                            {w.end ? <AyahMarker variant="mushaf" n={w.verse} /> : w.text}
-                          </span>
-                        ))}
-                      </div>
+          <div ref={wrap} className={anim === "idle" ? "" : `qh-${anim}`} style={{ width: zoom > 1 ? `${zoom * 100}%` : "100%", willChange: "transform, opacity" }}>
+            <div ref={pageEl} lang="ar" className={`quran-text select-none px-2 ${shown.script === "indopak" ? "script-indopak" : ""}`}
+              style={{ height: pageH, lineHeight: shown.script === "indopak" ? 2.1 : 1.6, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gridTemplateRows: `repeat(${rowCount}, minmax(0, 1fr))`, alignContent: shownPage <= 2 ? "center" : undefined }}>
+              {rows ? rows.map((r, i) => {
+                if (r.kind === "empty") return <div key={i} />
+                if (r.kind === "banner") return <Banner key={i} ch={byId.get(r.surah)} bism={r.withBism ? bism.data : undefined} />
+                if (r.kind === "bism") return <div key={i} className="flex items-center justify-center" style={{ fontSize: "0.95em" }}>{bism.data}</div>
+                const centered = r.line.words.length <= 3
+                return (
+                  <div key={i} className="flex flex-col justify-center">
+                    {r.bannerAbove && <Banner ch={byId.get(r.bannerAbove)} />}
+                    <div className={`mushaf-line items-center ${centered ? "centered" : ""}`}>
+                      {r.line.words.map((w, k) => (
+                        <span key={k} className={`rounded-[3px] ${centered ? "" : "text-center"} ${wordCls(w.key)}`} style={centered ? undefined : { flex: "1 1 auto" }}
+                          onClick={(e) => { e.stopPropagation(); setSel(w.key); setSheet("verse"); setBars(false) }}>
+                          {w.end ? <AyahMarker n={w.verse} /> : w.text}
+                        </span>
+                      ))}
                     </div>
-                  )
-                }) : (
-                  <p className="row-span-full text-justify" dir="rtl">
-                    {verses.map((v) => <span key={v.id} onClick={(e) => { e.stopPropagation(); setSel(v.verse_key); setSheet("verse") }} className={wordCls(v.verse_key)}>{v.text_uthmani}<AyahMarker variant="mushaf" n={v.verse_number} /> </span>)}
-                  </p>
-                )}
-              </div>
+                  </div>
+                )
+              }) : (
+                <p className="row-span-full text-justify" dir="rtl">
+                  {verses.map((v) => <span key={v.id} onClick={(e) => { e.stopPropagation(); setSel(v.verse_key); setSheet("verse") }} className={wordCls(v.verse_key)}>{v.text_uthmani}<AyahMarker n={v.verse_number} /> </span>)}
+                </p>
+              )}
             </div>
+          </div>
+        )}
+
+        {turning && !error && (
+          <div className="qh-late pointer-events-none absolute inset-x-0 top-1/2 flex justify-center" role="status" aria-label="Opening page">
+            <span className="flex items-center gap-2 rounded-full bg-[#123D32]/90 px-4 py-2 text-xs text-[#F7F4EA]"><Loader2 className="size-4 animate-spin" />Opening page {page}…</span>
           </div>
         )}
       </div>
 
-      <div onClick={() => setBars((b) => !b)} className="shrink-0 pb-[calc(0.4rem+env(safe-area-inset-bottom))] pt-1.5 text-center font-arabic text-sm" aria-label={`Page ${page}`}>
-        <span className="rounded-full px-4 py-0.5" style={{ border: `1.5px solid ${RED}`, boxShadow: `0 0 0 2px ${paper}, 0 0 0 3.5px ${RED}` }}>{toArabicIndic(page)}</span>
+      <div onClick={() => setBars((b) => !b)} className="shrink-0 pb-[calc(0.4rem+env(safe-area-inset-bottom))] pt-1 text-center font-arabic text-base" style={{ color: muted }} aria-label={`Page ${shownPage}`}>
+        <span className="rounded-full px-4 py-0.5" style={{ background: "var(--chip-bg)" }}>{toArabicIndic(shownPage)}</span>
       </div>
 
       {hint && (
@@ -253,8 +340,9 @@ export default function MushafReader() {
         <>
           <div className="absolute inset-x-0 top-0 flex items-center gap-1 bg-[#123D32] px-2 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top))] text-[#F7F4EA] shadow-lg" onClick={(e) => e.stopPropagation()}>
             <button aria-label="Back to Quran" onClick={() => nav("/quran")} className="grid size-10 place-items-center rounded-full active:bg-white/10"><ArrowLeft className="size-5" /></button>
-            <p className="min-w-0 flex-1 truncate text-center text-sm font-medium">{title} · Page {page}</p>
+            <p className="min-w-0 flex-1 truncate text-center text-sm font-medium">{title} · Page {shownPage}</p>
             <button aria-label="Smaller text" onClick={() => setZoom((z) => Math.max(1, +(z - 0.15).toFixed(2)))} className="grid size-10 place-items-center rounded-full active:bg-white/10"><ZoomOut className="size-5" /></button>
+            <button aria-label="Switch Quran script" onClick={() => setScript(script === "indopak" ? "madinah" : "indopak")} className="grid size-10 place-items-center rounded-full active:bg-white/10"><Type className="size-5" /></button>
             <button aria-label="Larger text" onClick={() => setZoom((z) => Math.min(1.6, +(z + 0.15).toFixed(2)))} className="grid size-10 place-items-center rounded-full active:bg-white/10"><ZoomIn className="size-5" /></button>
             {firstRef && <Link aria-label="Open flexible reader" to={`/quran/surah/${firstRef.surah}?ayah=${firstRef.ayah}`} className="grid size-10 place-items-center rounded-full active:bg-white/10"><Rows3 className="size-5" /></Link>}
           </div>
@@ -265,7 +353,7 @@ export default function MushafReader() {
               <div className="flex flex-1 justify-around">
                 <button onClick={() => { setSheet("audio"); setBars(false) }} className="flex flex-col items-center gap-1 text-xs"><Headphones className="size-5" />Listen</button>
                 <button onClick={() => { setSheet("goto"); setBars(false) }} className="flex flex-col items-center gap-1 text-xs"><Search className="size-5" />Go to page</button>
-                <button disabled={!firstRef} onClick={() => firstRef && void toggleBookmark({ surah: firstRef.surah, ayah: firstRef.ayah, page })} className="flex flex-col items-center gap-1 text-xs"><Bookmark className="size-5" />Bookmark</button>
+                <button disabled={!firstRef} onClick={() => firstRef && void toggleBookmark({ surah: firstRef.surah, ayah: firstRef.ayah, page: shownPage })} className="flex flex-col items-center gap-1 text-xs"><Bookmark className="size-5" />Bookmark</button>
               </div>
               <button aria-label="Previous page" disabled={page <= 1} onClick={() => go(page - 1)} className="grid size-11 place-items-center rounded-full bg-white/10 active:bg-white/20 disabled:opacity-40"><ChevronRight className="size-6" /></button>
             </div>
@@ -274,7 +362,7 @@ export default function MushafReader() {
       )}
 
       {sheet !== "none" && (
-        <div className="absolute inset-x-0 bottom-0 rounded-t-3xl bg-card p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-card-foreground shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="absolute inset-x-0 bottom-0 rounded-t-2xl bg-card p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-card-foreground shadow-2xl" onClick={(e) => e.stopPropagation()}>
           <div className="mb-3 flex items-center justify-between">
             <p className="font-medium">{sheet === "audio" ? "Listen from this page" : sheet === "goto" ? "Go to page" : `Ayah ${sel}`}</p>
             <button aria-label="Close" onClick={() => { setSheet("none"); setSel(null) }} className="grid size-9 place-items-center rounded-full bg-secondary"><X className="size-4" /></button>
@@ -290,7 +378,7 @@ export default function MushafReader() {
             <div className="grid grid-cols-4 gap-2 text-xs">
               <Button variant="outline" className="h-auto flex-col gap-1 py-3" disabled={!selected || selected.id === null}
                 onClick={() => selected?.id != null && void audio.play({ reciterId: selected.id, reciterLabel: selected.label, surah: selRef.surah, from: selRef.ayah })}><Play />Play from here</Button>
-              <Button variant="outline" className="h-auto flex-col gap-1 py-3" onClick={() => void toggleBookmark({ surah: selRef.surah, ayah: selRef.ayah, page: selVerse?.page_number ?? page })}><Bookmark />Save</Button>
+              <Button variant="outline" className="h-auto flex-col gap-1 py-3" onClick={() => void toggleBookmark({ surah: selRef.surah, ayah: selRef.ayah, page: selVerse?.page_number ?? shownPage })}><Bookmark />Save</Button>
               <Button variant="outline" className="h-auto flex-col gap-1 py-3" asChild><Link to={`/hifz/practice?surah=${selRef.surah}&from=${selRef.ayah}&to=${selRef.ayah}`}><Brain />Memorize</Link></Button>
               <Button variant="outline" className="h-auto flex-col gap-1 py-3" asChild><Link to={`/recite?surah=${selRef.surah}&from=${selRef.ayah}&to=${selRef.ayah}`}><Mic />Recite</Link></Button>
             </div>
@@ -301,12 +389,12 @@ export default function MushafReader() {
   )
 }
 
-/** Surah banner like the printed Mushaf: order on the right, name in the middle, Ayah count on the left. */
+/** Surah banner: order on the right, name in the middle, Ayah count on the left. Soft tan, no heavy lines. */
 function Banner({ ch, bism }: { ch?: Chapter; bism?: string }) {
   return (
     <div className="my-auto" dir="rtl">
-      <div className="flex items-center justify-between rounded-lg px-2.5 py-0.5"
-        style={{ background: "var(--banner-bg)", margin: "0 5px", fontSize: "0.82em", lineHeight: 1.55, boxShadow: `0 0 0 1.5px ${RED}, 0 0 0 3px var(--page-paper), 0 0 0 4.5px ${RED}` }}>
+      <div className="flex items-center justify-between rounded-lg px-3 py-0.5"
+        style={{ background: "var(--banner-bg)", border: "1px solid var(--banner-line)", margin: "0 4px", fontSize: "0.82em", lineHeight: 1.55 }}>
         <span style={{ fontSize: "0.62em" }}>{ch ? `ترتيبها ${toArabicIndic(ch.id)}` : ""}</span>
         <span className="font-semibold">{ch ? `سورة ${ch.name_arabic}` : ""}</span>
         <span style={{ fontSize: "0.62em" }}>{ch ? `آياتها ${toArabicIndic(ch.verses_count)}` : ""}</span>

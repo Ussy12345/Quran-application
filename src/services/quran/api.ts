@@ -1,8 +1,23 @@
 import { env } from "@/lib/env"
 import { getDB, kvGet, kvSet } from "@/services/offline/db"
+import { reciterFolder } from "@/services/audio/reciters"
 import type { Chapter, Juz, Reciter, TranslationInfo, Verse, VerseAudio } from "@/types/quran"
 
 export class QuranApiError extends Error {}
+
+export type Script = "madinah" | "indopak"
+
+/** For the Indo-Pak script, the provider's `text_indopak` replaces the text shown. Throws if the provider did not send it. */
+export function applyScript(verses: Verse[], script: Script): Verse[] {
+  if (script === "madinah") return verses
+  const has = verses.some((v) => v.text_indopak) || verses.some((v) => v.words?.some((w) => w.text_indopak))
+  if (!has) throw new QuranApiError("The Indo-Pak script is not available from the Quran content provider.")
+  return verses.map((v) => ({
+    ...v,
+    text_uthmani: v.text_indopak ?? v.text_uthmani,
+    words: v.words?.map((w) => ({ ...w, text_uthmani: w.text_indopak ?? w.text_uthmani })),
+  }))
+}
 
 async function getJson<T>(path: string, params: Record<string, string | number | boolean> = {}): Promise<T> {
   const url = new URL(env.quranApiBase.replace(/\/$/, "") + path)
@@ -65,27 +80,33 @@ export async function getJuzFirstPage(juz: number): Promise<number> {
 }
 
 /** Verses of a chapter. Uses downloaded copy when present (offline-first). */
-export async function getVersesByChapter(chapter: number, translationId?: number | null): Promise<Verse[]> {
-  if (!translationId) {
+export async function getVersesByChapter(chapter: number, translationId?: number | null, script: Script = "madinah"): Promise<Verse[]> {
+  if (!translationId && script === "madinah") {
     const local = await (await getDB()).get("chapterText", chapter)
     if (local) return local
   }
-  const params: Record<string, string | number | boolean> = { fields: "text_uthmani" }
+  const params: Record<string, string | number | boolean> = { fields: script === "indopak" ? "text_uthmani,text_indopak" : "text_uthmani" }
   if (translationId) params.translations = translationId
-  return getAllPages<{ verses: Verse[] } & Paged, Verse>(`/verses/by_chapter/${chapter}`, params, (r) => r.verses)
+  const out = await getAllPages<{ verses: Verse[] } & Paged, Verse>(`/verses/by_chapter/${chapter}`, params, (r) => r.verses)
+  return applyScript(out, script)
 }
 
 /** Verses of one Madinah Mushaf page, with word-level line numbers. */
-export async function getVersesByPage(page: number): Promise<Verse[]> {
-  const local = await (await getDB()).get("pageText", page)
+export async function getVersesByPage(page: number, script: Script = "madinah"): Promise<Verse[]> {
+  const db = await getDB()
+  const key = script === "indopak" ? 1000 + page : page // Indo-Pak copies are kept apart from the downloaded Madinah pages
+  const local = await db.get("pageText", key)
   if (local) return local
-  return fetchPageRemote(page)
+  const fresh = applyScript(await fetchPageRemote(page, script), script)
+  void db.put("pageText", fresh, key).catch(() => undefined) // remember it: next time this page opens instantly, even offline
+  return fresh
 }
 
-export async function fetchPageRemote(page: number): Promise<Verse[]> {
+export async function fetchPageRemote(page: number, script: Script = "madinah"): Promise<Verse[]> {
+  const ip = script === "indopak"
   return getAllPages<{ verses: Verse[] } & Paged, Verse>(
     `/verses/by_page/${page}`,
-    { words: true, word_fields: "text_uthmani,line_number,page_number", fields: "text_uthmani" },
+    { words: true, word_fields: ip ? "text_uthmani,text_indopak,line_number,page_number" : "text_uthmani,line_number,page_number", fields: ip ? "text_uthmani,text_indopak" : "text_uthmani" },
     (r) => r.verses
   )
 }
@@ -144,6 +165,19 @@ export async function getVerseAudio(reciterId: number, chapter: number): Promise
   const key = `${reciterId}:${chapter}`
   const hit = audioListCache.get(key)
   if (hit) return hit
+  const folder = reciterFolder(reciterId)
+  if (folder) {
+    // Ayah-by-Ayah files: <base>/<folder>/<SSS><AAA>.mp3
+    const ch = (await getChapters()).find((c) => c.id === chapter)
+    if (!ch) throw new QuranApiError("Unknown Surah.")
+    const pad = (n: number) => String(n).padStart(3, "0")
+    const list = Array.from({ length: ch.verses_count }, (_, i) => ({
+      verse_key: `${chapter}:${i + 1}`,
+      url: `${env.everyAyahBase.replace(/\/$/, "")}/${folder}/${pad(chapter)}${pad(i + 1)}.mp3`,
+    }))
+    audioListCache.set(key, list)
+    return list
+  }
   const saved = await kvGet<VerseAudio[]>("audiolist:" + key)
   if (saved) {
     audioListCache.set(key, saved)

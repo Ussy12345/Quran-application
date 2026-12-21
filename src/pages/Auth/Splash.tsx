@@ -11,7 +11,7 @@ export default function Splash() {
     <div className="flex min-h-dvh flex-col items-center justify-between bg-brand px-8 py-14 text-center text-ivory">
       <span />
       <div className="flex flex-col items-center gap-4">
-        <Logo size={112} />
+        <Logo size={88} />
         <h1 className="text-4xl font-semibold tracking-tight">{t("appName")}</h1>
         <p className="text-gold">{t("tagline")}</p>
         <p className="mt-6 max-w-xs text-lg">Your Quran companion for reading, memorizing and revising.</p>

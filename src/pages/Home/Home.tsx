@@ -74,7 +74,7 @@ function HomeInner() {
         <Card className="p-4">
           <div className="mb-2 flex items-center justify-between"><h2 className="font-semibold">{t("yourProgress")}</h2><Link to="/progress" className="text-sm text-primary">{t("viewAll")}</Link></div>
           <div className="flex items-center gap-4">
-            <div className="grid size-16 place-items-center rounded-full border-4 border-gold text-sm font-semibold">{pct < 1 && pct > 0 ? "<1" : Math.round(pct)}%</div>
+            <div className="grid size-14 place-items-center rounded-full border-[3px] border-gold text-sm font-semibold">{pct < 1 && pct > 0 ? "<1" : Math.round(pct)}%</div>
             <div className="text-sm"><p className="font-medium">Ayahs memorized</p><p className="text-muted-foreground">{stats?.ayahsMemorized ?? 0} / {TOTAL_AYAHS}</p></div>
           </div>
         </Card>

@@ -24,7 +24,7 @@ export default function Onboarding() {
         <Button variant="ghost" size="sm" onClick={() => finish("/")}>Skip</Button>
       </div>
       <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center">
-        <div className="grid size-24 place-items-center rounded-full bg-brand text-gold"><S.icon className="size-10" /></div>
+        <div className="grid size-20 place-items-center rounded-full bg-brand text-gold"><S.icon className="size-8" /></div>
         <h1 className="text-2xl font-semibold">{S.title}</h1>
         <p className="max-w-xs text-muted-foreground">{S.body}</p>
       </div>

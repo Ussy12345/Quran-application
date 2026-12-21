@@ -14,6 +14,7 @@ import { useReadTracker } from "@/hooks/useReadTracker"
 import { getBismillahText, getChapters, getTranslations, getVersesByChapter } from "@/services/quran/api"
 import { listBookmarks, setPosition, toggleBookmark } from "@/services/offline/repo"
 import { usePrefs } from "@/app/prefs"
+import { useScript } from "@/hooks/useScript"
 import type { Verse } from "@/types/quran"
 
 const stripTags = (s: string) => s.replace(/<[^>]*>/g, "")
@@ -26,6 +27,7 @@ export default function FlexibleReader() {
   const nav = useNavigate()
   const { prefs, update } = usePrefs()
   const audio = useAudio()
+  const { script } = useScript()
   const { selected } = useReciter()
   const valid = Number.isInteger(surah) && surah >= 1 && surah <= 114
 
@@ -33,7 +35,14 @@ export default function FlexibleReader() {
   const chapter = chapters.data?.find((c) => c.id === surah)
   const translations = useAsync(() => (prefs.show_translation ? getTranslations() : Promise.resolve([])), [prefs.show_translation])
   const useTr = prefs.show_translation && prefs.translation_id
-  const verses = useAsync(() => (valid ? getVersesByChapter(surah, useTr ? prefs.translation_id : null) : Promise.reject(new Error("Surah must be between 1 and 114."))), [surah, useTr, prefs.translation_id])
+  const verses = useAsync(async () => {
+    if (!valid) throw new Error("Surah must be between 1 and 114.")
+    const tr = useTr ? prefs.translation_id : null
+    try { return await getVersesByChapter(surah, tr, script) } catch (e) {
+      if (script === "indopak") return getVersesByChapter(surah, tr, "madinah") // provider has no Indo-Pak text: fall back to Madinah
+      throw e
+    }
+  }, [surah, useTr, prefs.translation_id, script])
   const bismillah = useAsync(() => (chapter?.bismillah_pre ? getBismillahText() : Promise.resolve("")), [chapter?.bismillah_pre])
   const bms = useLive(listBookmarks, [])
   const marked = useMemo(() => new Set((bms.data ?? []).map((b) => `${b.surah}:${b.ayah}`)), [bms.data])
@@ -130,7 +139,7 @@ export default function FlexibleReader() {
             return (
               <article key={v.id} data-n={v.verse_number} ref={(el) => { if (el) refs.current.set(v.verse_number, el); else refs.current.delete(v.verse_number) }}
                 className={`rounded-2xl border p-4 transition-colors ${active ? "border-gold bg-gold/15" : "border-border bg-card"}`}>
-                <p className="quran-text text-right" style={{ fontSize: "calc(1.8rem * var(--quran-scale, 1))" }} lang="ar" dir="rtl">
+                <p className={`quran-text text-right ${script === "indopak" ? "script-indopak" : ""}`} style={{ fontSize: "calc(1.8rem * var(--quran-scale, 1))" }} lang="ar" dir="rtl">
                   {v.text_uthmani}<AyahMarker n={v.verse_number} />
                 </p>
                 {tr && <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{stripTags(tr)}</p>}

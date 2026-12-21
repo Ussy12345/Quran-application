@@ -98,3 +98,26 @@
 @media (prefers-reduced-motion: reduce) {
   * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+/* ---- Mushaf page-turn animation ---- */
+@keyframes qh-out-next { from { transform: translateX(var(--drag, 0px)); opacity: 1 } to { transform: translateX(32%) rotateY(-30deg) scale(0.97); opacity: 0 } }
+@keyframes qh-in-next { from { transform: translateX(-32%) rotateY(30deg) scale(0.97); opacity: 0 } to { transform: none; opacity: 1 } }
+@keyframes qh-out-prev { from { transform: translateX(var(--drag, 0px)); opacity: 1 } to { transform: translateX(-32%) rotateY(30deg) scale(0.97); opacity: 0 } }
+@keyframes qh-in-prev { from { transform: translateX(32%) rotateY(-30deg) scale(0.97); opacity: 0 } to { transform: none; opacity: 1 } }
+@keyframes qh-late { from { opacity: 0 } to { opacity: 1 } }
+.qh-out-next { animation: qh-out-next 0.16s ease-in forwards; transform-origin: 100% 50%; }
+.qh-in-next { animation: qh-in-next 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) both; transform-origin: 0% 50%; }
+.qh-out-prev { animation: qh-out-prev 0.16s ease-in forwards; transform-origin: 0% 50%; }
+.qh-in-prev { animation: qh-in-prev 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) both; transform-origin: 100% 50%; }
+.qh-late { animation: qh-late 0.2s ease 0.35s both; }
+
+/* ---- Indo-Pak script. Put your own font at public/fonts/indopak.ttf (see public/fonts/README-indopak.txt) ---- */
+@font-face {
+  font-family: "QH IndoPak";
+  src: url("/fonts/indopak.ttf") format("truetype"), url("/fonts/indopak.otf") format("opentype");
+  font-display: swap;
+}
+.quran-text.script-indopak { font-family: "QH IndoPak", "Amiri Quran", "KFGQPC Hafs", serif; }
+
+/* Slightly heavier strokes so the Quran text reads like printed ink on a small screen */
+.quran-text { -webkit-text-stroke: 0.25px currentColor; }

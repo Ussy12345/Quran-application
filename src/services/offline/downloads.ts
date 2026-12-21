@@ -68,7 +68,10 @@ export async function downloadSurahAudio(
   const cache = await caches.open(AUDIO_CACHE)
   let bytes = 0
   for (let i = 0; i < files.length; i++) {
-    const res = await fetch(files[i].url, { mode: "cors" })
+    let res: Response
+    try { res = await fetch(files[i].url, { mode: "cors" }) } catch {
+      throw new Error("This reciter's audio server does not allow offline copies. You can still listen online.")
+    }
     if (!res.ok) throw new Error(`Audio download failed (${res.status}).`)
     const copy = res.clone()
     bytes += (await copy.blob()).size

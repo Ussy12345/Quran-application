@@ -27,7 +27,7 @@ export default function AudioPlayerPage() {
         </div>
         <div className="flex items-center justify-center gap-6">
           <button aria-label="Previous Ayah" onClick={a.prev} className="p-3"><SkipBack /></button>
-          <button aria-label={a.playing ? "Pause" : "Play"} onClick={a.toggle} className="grid size-16 place-items-center rounded-full bg-primary text-primary-foreground">{a.playing ? <Pause /> : <Play />}</button>
+          <button aria-label={a.playing ? "Pause" : "Play"} onClick={a.toggle} className="grid size-14 place-items-center rounded-full bg-primary text-primary-foreground">{a.playing ? <Pause /> : <Play />}</button>
           <button aria-label="Next Ayah" onClick={a.next} className="p-3"><SkipForward /></button>
         </div>
         {a.error && <p role="alert" className="text-center text-sm text-destructive">{a.error}</p>}
