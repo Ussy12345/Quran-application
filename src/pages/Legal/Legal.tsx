@@ -11,6 +11,8 @@ export function Privacy() {
         <p>Account details (email, display name), your reading position, bookmarks, memorization items, revision history, goals and preferences. If you recite, the app sends your recording to the AI service to be analysed.</p>
         <h2 className="text-lg font-semibold">Voice recordings</h2>
         <p>Recordings are processed in memory and discarded after analysis. We do not store raw audio unless you explicitly agree to a future option that says so. Only assessment results (for example which words may differ) are kept, on your device and, if signed in, your account.</p>
+        <h2 className="text-lg font-semibold">Live recitation</h2>
+        <p>The live Recite screen uses your browser’s speech recognition. On Chrome this is Google’s service, so your voice is sent to that service to be turned into text. This app does not record or store your voice.</p>
         <h2 className="text-lg font-semibold">Third parties</h2>
         <p>Quran text and audio come from a content provider, and speech recognition from a provider configured by the service operator. Your account data is stored with Supabase.</p>
         <h2 className="text-lg font-semibold">Your rights</h2>

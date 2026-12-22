@@ -17,6 +17,7 @@ const hydrate: ReactNode = <Spinner />
 
 const routes: RouteObject[] = [
   // Outside the shell
+  { path: "/recite", lazy: page(() => import("@/pages/Recitation/ReciteLive")), hydrateFallbackElement: hydrate },
   { path: "/quran/mushaf/:page", lazy: page(() => import("@/pages/Quran/MushafReader")), hydrateFallbackElement: hydrate },
   { path: "/splash", lazy: page(() => import("@/pages/Auth/Splash")) },
   { path: "/onboarding", lazy: page(() => import("@/pages/Auth/Onboarding")) },
@@ -36,7 +37,7 @@ const routes: RouteObject[] = [
       { path: "quran/juz/:n", lazy: page(() => import("@/pages/Quran/JuzRedirect")) },
       { path: "quran/reciters", lazy: page(() => import("@/pages/Quran/Reciters")) },
       { path: "quran/player", lazy: page(() => import("@/pages/Quran/AudioPlayerPage")) },
-      { path: "recite", lazy: gated(() => import("@/pages/Recitation/Recite"), "recitation practice") },
+      { path: "recite/check", lazy: gated(() => import("@/pages/Recitation/Recite"), "recitation check") },
       { path: "recite/results/:id", lazy: gated(() => import("@/pages/Recitation/RecitationResults"), "recitation results") },
       { path: "hifz", lazy: gated(() => import("@/pages/Memorization/HifzDashboard"), "Hifz tracking") },
       { path: "hifz/practice", lazy: gated(() => import("@/pages/Memorization/HifzPractice"), "Hifz practice") },

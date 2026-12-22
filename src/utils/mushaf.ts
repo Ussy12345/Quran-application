@@ -1,5 +1,6 @@
 import type { Verse } from "@/types/quran"
 import { parseVerseKey } from "@/utils/quran"
+import { isMarkOnly } from "@/utils/arabic"
 
 export interface MWord { key: string; verse: number; end: boolean; text: string }
 export interface MLine { no: number; words: MWord[]; header?: number }
@@ -22,7 +23,15 @@ export function buildLines(verses: Verse[]): Map<number, MLine> | null {
       const line = map.get(w.line_number) ?? { no: w.line_number, words: [] }
       if (first && v.verse_number === 1) line.header = ref.surah
       first = false
-      line.words.push({ key: v.verse_key, verse: v.verse_number, end: w.char_type_name === "end", text: w.text_uthmani ?? "" })
+      const end = w.char_type_name === "end"
+      let text = (w.text_uthmani ?? "").replace(/\u25cc/g, "")
+      const prev = line.words[line.words.length - 1]
+      if (!end && isMarkOnly(text)) {
+        // A pause sign or small letter on its own has no letter to sit on, and fonts then draw a dotted circle (the "white dots").
+        if (prev && !prev.end) { prev.text += "\u00a0" + text.trim(); map.set(w.line_number, line); continue }
+        text = "\u00a0" + text.trim()
+      }
+      line.words.push({ key: v.verse_key, verse: v.verse_number, end, text })
       map.set(w.line_number, line)
     }
   }
