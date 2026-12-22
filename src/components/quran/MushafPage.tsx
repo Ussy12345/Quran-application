@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import AyahMarker from "@/components/quran/AyahMarker"
+import { hasSigns, stripSigns } from "@/utils/signs"
+import { useSigns } from "@/hooks/useSigns"
 import type { MWord, Row } from "@/utils/mushaf"
 import { toArabicIndic } from "@/utils/quran"
 import type { Chapter } from "@/types/quran"
@@ -17,6 +19,7 @@ export interface MushafPageProps {
 
 /** One Madinah-style page: justified lines that fill the screen width. Reused by the live recitation screen. */
 export default function MushafPage({ rows, page, byId, bism, zoom = 1, script = "madinah", wordClass, onWord }: MushafPageProps) {
+  const { hideSigns } = useSigns()
   const area = useRef<HTMLDivElement>(null)
   const pageEl = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ w: 0, h: 0 })
@@ -83,9 +86,9 @@ export default function MushafPage({ rows, page, byId, bism, zoom = 1, script = 
               {r.bannerAbove && <Banner ch={byId.get(r.bannerAbove)} />}
               <div className={`mushaf-line items-center ${centered ? "centered" : ""}`}>
                 {r.line.words.map((w, k) => (
-                  <span key={k} className={`rounded-[3px] ${centered ? "" : "text-center"} ${wordClass(i, k, w)}`} style={centered ? undefined : { flex: "1 1 auto" }}
+                  <span key={k} className={`rounded-[3px] ${centered ? "" : "text-center"} ${wordClass(i, k, w)} ${!hideSigns && hasSigns(w.text) ? "qh-alt" : ""}`} style={centered ? undefined : { flex: "1 1 auto" }}
                     onClick={(e) => { if (onWord) { e.stopPropagation(); onWord(i, k, w) } }}>
-                    {w.end ? <AyahMarker n={w.verse} /> : w.text}
+                    {w.end ? <AyahMarker n={w.verse} /> : hideSigns ? stripSigns(w.text) : w.text}
                   </span>
                 ))}
               </div>

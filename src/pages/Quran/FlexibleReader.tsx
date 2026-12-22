@@ -6,6 +6,7 @@ import { ErrorState, Spinner, Notice } from "@/components/shared/states"
 import AudioControls from "@/components/audio/AudioControls"
 import { useAudio } from "@/components/audio/AudioProvider"
 import AyahMarker from "@/components/quran/AyahMarker"
+import QuranText from "@/components/quran/QuranText"
 import { Select } from "@/components/ui/select"
 import { useAsync } from "@/hooks/useAsync"
 import { useLive } from "@/hooks/useLive"
@@ -140,7 +141,7 @@ export default function FlexibleReader() {
               <article key={v.id} data-n={v.verse_number} ref={(el) => { if (el) refs.current.set(v.verse_number, el); else refs.current.delete(v.verse_number) }}
                 className={`rounded-2xl border p-4 transition-colors ${active ? "border-gold bg-gold/15" : "border-border bg-card"}`}>
                 <p className={`quran-text text-right ${script === "indopak" ? "script-indopak" : ""}`} style={{ fontSize: "calc(1.8rem * var(--quran-scale, 1))" }} lang="ar" dir="rtl">
-                  {v.text_uthmani}<AyahMarker n={v.verse_number} />
+                  <QuranText text={v.text_uthmani} /><AyahMarker n={v.verse_number} />
                 </p>
                 {tr && <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{stripTags(tr)}</p>}
                 <div className="mt-3 flex items-center gap-1 border-t border-border pt-2 text-muted-foreground">

@@ -124,3 +124,6 @@
 
 /* Never let anything push the page sideways on a phone */
 html, body { max-width: 100%; overflow-x: clip; }
+
+/* Words with small Quranic signs use a font that draws those signs correctly (the main font draws them as dotted circles) */
+.qh-alt { font-family: "Amiri Quran", "Noto Naskh Arabic", serif; font-size: 0.92em; }

@@ -5,6 +5,7 @@ import { ErrorState, Notice, Spinner } from "@/components/shared/states"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { useAudio } from "@/components/audio/AudioProvider"
+import QuranText from "@/components/quran/QuranText"
 import { useReciter } from "@/hooks/useReciter"
 import { useLive } from "@/hooks/useLive"
 import { getRecitation } from "@/services/offline/repo"
@@ -60,7 +61,7 @@ export default function RecitationResults() {
                 <Card className="space-y-2 p-4">
                   <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-medium ${TIER_LABEL[f.tier].cls}`}>{TIER_LABEL[f.tier].name}</span>
                   <p className="text-sm">{f.message}</p>
-                  {f.expected && <p className="quran-text text-right" dir="rtl" lang="ar" style={{ fontSize: "1.6rem" }}>{f.expected}</p>}
+                  {f.expected && <p className="quran-text text-right" dir="rtl" lang="ar" style={{ fontSize: "1.6rem" }}><QuranText text={f.expected} /></p>}
                   <p className="text-xs text-muted-foreground">Ayah {passage.surah}:{f.ayah} · word {f.word_index + 1} · confidence {Math.round(f.confidence * 100)}%</p>
                   <Button size="sm" variant="outline" disabled={!selected} onClick={() => hear(f.ayah)}><Headphones /> Hear the correct recitation</Button>
                 </Card>

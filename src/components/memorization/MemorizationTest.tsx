@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react"
 import { Link } from "react-router-dom"
 import { Mic, Square } from "lucide-react"
 import AyahMarker from "@/components/quran/AyahMarker"
+import QuranText from "@/components/quran/QuranText"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Notice } from "@/components/shared/states"
@@ -93,7 +94,7 @@ export default function MemorizationTest({ verses, onSave, onReadAgain, onExit }
       <div className="space-y-3 rounded-2xl border border-border bg-card p-4" aria-label="Passage to recite from memory">
         {byAyah.map(([ayah, list]) => (
           <p key={ayah} lang="ar" dir="rtl" className="quran-text leading-[2.6]" style={{ fontSize: "calc(1.6rem * var(--quran-scale, 1))" }}>
-            {list.map(({ w, i }) => <span key={i} className={`mx-[0.12em] inline-block px-1 ${cls(i)}`}>{w.text}</span>)}
+            {list.map(({ w, i }) => <span key={i} className={`mx-[0.12em] inline-block px-1 ${cls(i)}`}><QuranText text={w.text} /></span>)}
             <AyahMarker n={ayah} />
           </p>
         ))}

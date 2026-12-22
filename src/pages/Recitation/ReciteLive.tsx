@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom"
 import { ArrowLeft, ChevronLeft, ChevronRight, Headphones, Mic, Settings2, Square, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import MushafPage from "@/components/quran/MushafPage"
+import QuranText from "@/components/quran/QuranText"
 import { useAudio } from "@/components/audio/AudioProvider"
 import { usePrefs } from "@/app/prefs"
 import { useAsync } from "@/hooks/useAsync"
@@ -354,7 +355,7 @@ export default function ReciteLive() {
                   <ul className="divide-y divide-border rounded-xl border border-border">
                     {shownMistakes.map((m) => (
                       <li key={`${m.page}:${m.idx}`} className="flex items-center gap-3 px-3 py-2">
-                        <div className="flex-1"><p dir="rtl" lang="ar" className="quran-text text-lg">{m.expected}</p><p className="text-xs text-muted-foreground">Ayah {m.key} · {m.kind === "missing" ? "skipped" : "heard something different"}</p></div>
+                        <div className="flex-1"><p dir="rtl" lang="ar" className="quran-text text-lg"><QuranText text={m.expected} /></p><p className="text-xs text-muted-foreground">Ayah {m.key} · {m.kind === "missing" ? "skipped" : "heard something different"}</p></div>
                         <Button size="sm" variant="outline" disabled={selected?.id == null} onClick={() => { const k = parseVerseKey(m.key); if (k && selected?.id != null) void audio.play({ reciterId: selected.id, reciterLabel: selected.label, surah: k.surah, from: k.ayah, to: k.ayah }) }}><Headphones /> Hear</Button>
                       </li>
                     ))}

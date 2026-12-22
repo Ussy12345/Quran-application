@@ -9,6 +9,7 @@ import { Select } from "@/components/ui/select"
 import { useAuth } from "@/app/AuthProvider"
 import { usePrefs } from "@/app/prefs"
 import { useScript } from "@/hooks/useScript"
+import { useSigns } from "@/hooks/useSigns"
 import { useLive } from "@/hooks/useLive"
 import { useReciter } from "@/hooks/useReciter"
 import { getDB, kvGet, clearAllLocal } from "@/services/offline/db"
@@ -25,6 +26,7 @@ export default function Settings() {
   const { user, signOut } = useAuth()
   const nav = useNavigate()
   const { script, setScript } = useScript()
+  const { hideSigns, setHideSigns } = useSigns()
   const goals = useLive(getGoals, [])
   const sync = useLive(getSyncStatus, [])
   const { reciters, selected, select } = useReciter()
@@ -103,6 +105,13 @@ export default function Settings() {
             <input type="range" min={0.8} max={1.6} step={0.1} value={prefs.arabic_font_scale} onChange={(e) => void update({ arabic_font_scale: Number(e.target.value) })} className="w-full" />
           </label>
           <p lang="ar" dir="rtl" className="quran-text text-center text-muted-foreground" style={{ fontSize: "calc(1.4rem * var(--quran-scale, 1))" }}>اللغة العربية</p>
+          <label className="block text-sm">Small signs on letters
+            <Select value={hideSigns ? "hide" : "show"} onChange={(e) => setHideSigns(e.target.value === "hide")}>
+              <option value="show">Show them (recommended)</option>
+              <option value="hide">Hide them</option>
+            </Select>
+          </label>
+          <p className="text-xs text-muted-foreground">These tiny signs are part of the Mushaf. They mark letters that are not pronounced and some tanween rules. Hiding them makes the page cleaner but less complete, so only hide them if you already know the rules.</p>
           <label className="block text-sm">Quran script
             <Select value={script} onChange={(e) => setScript(e.target.value as "madinah" | "indopak")}>
               <option value="madinah">Madinah Mushaf (Uthmani)</option>

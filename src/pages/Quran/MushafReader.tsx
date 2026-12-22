@@ -4,6 +4,8 @@ import { ArrowLeft, Bookmark, Brain, ChevronLeft, ChevronRight, Headphones, Load
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import AyahMarker from "@/components/quran/AyahMarker"
+import { hasSigns, stripSigns } from "@/utils/signs"
+import { useSigns } from "@/hooks/useSigns"
 import AudioControls from "@/components/audio/AudioControls"
 import { useAudio } from "@/components/audio/AudioProvider"
 import { usePrefs } from "@/app/prefs"
@@ -36,6 +38,7 @@ const OUT_MS = 160
 const msg = (e: unknown) => (e instanceof Error ? e.message : "Could not load this page.")
 
 export default function MushafReader() {
+  const { hideSigns } = useSigns()
   const { page: p } = useParams()
   const page = clampPage(Number(p)) // where we are going
   const nav = useNavigate()
@@ -302,9 +305,9 @@ export default function MushafReader() {
                     {r.bannerAbove && <Banner ch={byId.get(r.bannerAbove)} />}
                     <div className={`mushaf-line items-center ${centered ? "centered" : ""}`}>
                       {r.line.words.map((w, k) => (
-                        <span key={k} className={`rounded-[3px] ${centered ? "" : "text-center"} ${wordCls(w.key)}`} style={centered ? undefined : { flex: "1 1 auto" }}
+                        <span key={k} className={`rounded-[3px] ${centered ? "" : "text-center"} ${wordCls(w.key)} ${!hideSigns && hasSigns(w.text) ? "qh-alt" : ""}`} style={centered ? undefined : { flex: "1 1 auto" }}
                           onClick={(e) => { e.stopPropagation(); setSel(w.key); setSheet("verse"); setBars(false) }}>
-                          {w.end ? <AyahMarker n={w.verse} /> : w.text}
+                          {w.end ? <AyahMarker n={w.verse} /> : hideSigns ? stripSigns(w.text) : w.text}
                         </span>
                       ))}
                     </div>
