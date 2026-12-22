@@ -60,7 +60,8 @@ export async function downloadSurahAudio(
   reciterLabel: string,
   chapter: number,
   chapterLabel: string,
-  onProgress?: (p: number) => void
+  onProgress?: (p: number) => void,
+  shouldStop?: () => boolean
 ): Promise<DownloadRecord> {
   if (typeof caches === "undefined") throw new Error("Offline audio is not supported in this browser.")
   const files = await getVerseAudio(reciterId, chapter)
@@ -68,6 +69,7 @@ export async function downloadSurahAudio(
   const cache = await caches.open(AUDIO_CACHE)
   let bytes = 0
   for (let i = 0; i < files.length; i++) {
+    if (shouldStop?.()) throw new DOMException("Paused", "AbortError")
     let res: Response
     try { res = await fetch(files[i].url, { mode: "cors" }) } catch {
       throw new Error("This reciter's audio server does not allow offline copies. You can still listen online.")

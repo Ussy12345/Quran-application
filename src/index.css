@@ -121,3 +121,6 @@
 
 /* Slightly heavier strokes so the Quran text reads like printed ink on a small screen */
 .quran-text { -webkit-text-stroke: 0.25px currentColor; }
+
+/* Never let anything push the page sideways on a phone */
+html, body { max-width: 100%; overflow-x: clip; }

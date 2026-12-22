@@ -32,6 +32,17 @@ export function reciterFolder(id: number): string | undefined {
   return CATALOG[id - RECITER_ID_BASE - 1]?.folder
 }
 
+/** Bit rate from the folder name, e.g. "Alafasy_128kbps" -> 128. */
+export function reciterKbps(id: number): number {
+  const m = /(\d+)kbps/.exec(reciterFolder(id) ?? "")
+  return m ? Number(m[1]) : 128
+}
+
+/** Rough size of the whole Quran for a reciter, assuming about 6.5 hours of recitation. An estimate only. */
+export function estimateAudioMB(id: number): number {
+  return Math.round(((reciterKbps(id) * 1000) / 8) * 6.5 * 3600 / 1e6)
+}
+
 export function reciterCount(): number {
   return CATALOG.length
 }

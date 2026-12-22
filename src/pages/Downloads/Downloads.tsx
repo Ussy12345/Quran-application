@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Progress } from "@/components/ui/progress"
+import DownloadAll from "./DownloadAll"
 import { Select } from "@/components/ui/select"
 import { useAsync } from "@/hooks/useAsync"
 import { useReciter } from "@/hooks/useReciter"
@@ -41,6 +42,8 @@ export default function Downloads() {
           <p><span className="font-medium">{formatBytes(total)}</span> downloaded</p>
           {est.data && <p className="text-muted-foreground">Device storage in use: {formatBytes(est.data.usage)} of about {formatBytes(est.data.quota)} available to this app</p>}
         </Card>
+
+        <DownloadAll onDone={list.reload} />
 
         <Card className="space-y-3 p-4">
           <h2 className="font-semibold">Download a Surah</h2>
