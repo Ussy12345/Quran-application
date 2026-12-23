@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { alignPrefix } from "../src/utils/liveAlign"
 import { tokenize } from "../src/utils/arabic"
-import { buildTestWords, evaluate, MAX_MISTAKES } from "../src/utils/memTest"
+import { buildTestWords, countRuns, evaluate, MAX_MISTAKES } from "../src/utils/memTest"
 
 // Ordinary Arabic words only, never Quranic text.
 const TEXT = "ذهب الولد الى المدرسة صباحا وقرا كتابا جميلا هناك واكل طعاما لذيذا"
@@ -39,5 +39,12 @@ describe("memorization test", () => {
   })
   it("tolerates the last word being cut off", () => {
     expect(run(tokenize(TEXT).slice(0, -1).join(" ")).outcome).toBe("passed")
+  })
+
+  it("counts neighbouring wrong words as one mistake", () => {
+    expect(countRuns([])).toBe(0)
+    expect(countRuns([4, 5, 6])).toBe(1)
+    expect(countRuns([4, 6, 9])).toBe(3)
+    expect(countRuns([6, 5, 5, 9])).toBe(2)
   })
 })

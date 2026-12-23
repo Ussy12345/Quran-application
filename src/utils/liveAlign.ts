@@ -1,7 +1,7 @@
 import { similarity } from "./arabic"
 
 export type WordState = "pending" | "ok" | "wrong" | "skipped"
-export type Strictness = "gentle" | "strict"
+export type Strictness = "gentle" | "exam" | "strict"
 
 export interface Aligned {
   states: WordState[]            // one per reference word
@@ -69,6 +69,7 @@ export function alignPrefix(ref: string[], heard: string[]): Aligned {
  * Which reference words are mistakes? Only words followed by at least SETTLE recited words are judged,
  * unless `final` is true (the recitation has ended).
  * "gentle" forgives near-misses and single dropped words, because speech recognition often does the same.
+ * "exam" (used by the Hifz test) flags every dropped word and any word that is clearly different.
  */
 export function confirmedMistakes(al: Aligned, mode: Strictness, final = false): number[] {
   const out: number[] = []
@@ -76,9 +77,12 @@ export function confirmedMistakes(al: Aligned, mode: Strictness, final = false):
   for (let i = 0; i < limit; i++) {
     const st = al.states[i]
     if (st === "wrong") {
-      if (mode === "strict" || al.sims[i] < 0.55) out.push(i)
+      // gentle forgives near-misses; exam forgives only very close ones; strict forgives none
+      const forgive = mode === "strict" ? 1.01 : mode === "exam" ? 0.65 : 0.55
+      if (al.sims[i] < forgive) out.push(i)
     } else if (st === "skipped") {
-      if (mode === "strict" || al.states[i - 1] === "skipped" || al.states[i + 1] === "skipped") out.push(i)
+      // gentle forgives one dropped word; exam and strict do not
+      if (mode !== "gentle" || al.states[i - 1] === "skipped" || al.states[i + 1] === "skipped") out.push(i)
     }
   }
   return out

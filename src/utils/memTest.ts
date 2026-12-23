@@ -33,3 +33,11 @@ export function evaluate(al: Aligned, total: number, mode: Strictness): { mistak
   const outcome: Outcome = mistakes.length > MAX_MISTAKES ? "failed" : finished ? "passed" : "running"
   return { mistakes, outcome, finished }
 }
+
+/** Neighbouring wrong words count as ONE mistake: skipping two words in a row is one slip, not two. */
+export function countRuns(indices: number[]): number {
+  const sorted = [...new Set(indices)].sort((a, b) => a - b)
+  let runs = 0
+  sorted.forEach((n, i) => { if (i === 0 || n !== sorted[i - 1] + 1) runs++ })
+  return runs
+}

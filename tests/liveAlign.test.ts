@@ -69,4 +69,16 @@ describe("live alignment", () => {
     expect(a.progress).toBe(0)
     expect(a.states.every((s) => s === "pending")).toBe(true)
   })
+
+  it("exam mode flags a single dropped word and a clearly different word, but forgives a very close one", () => {
+    const dropped = alignPrefix(REF, h("ذهب الولد المدرسة صباحا وقرأ كتابا جميلا"))
+    expect(confirmedMistakes(dropped, "gentle")).toEqual([])
+    expect(confirmedMistakes(dropped, "exam")).toEqual([2])
+    const close = alignPrefix(REF, h("ذهب ولد الى المدرسة صباحا وقرأ كتابا جميلا"))
+    expect(close.states[1]).toBe("wrong")
+    expect(confirmedMistakes(close, "exam")).toEqual([])
+    expect(confirmedMistakes(close, "strict")).toEqual([1])
+    const different = alignPrefix(REF, h("ذهب الولد الى المدرسة صباحا وقرأ كتابا جديدا هناك"))
+    expect(confirmedMistakes(different, "exam", true)).toEqual([7])
+  })
 })

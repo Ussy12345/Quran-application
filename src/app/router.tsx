@@ -17,6 +17,7 @@ const hydrate: ReactNode = <Spinner />
 
 const routes: RouteObject[] = [
   // Outside the shell
+  { path: "/hifz/test", lazy: gated(() => import("@/pages/Memorization/HifzTestLive"), "the Hifz test"), hydrateFallbackElement: hydrate },
   { path: "/recite", lazy: page(() => import("@/pages/Recitation/ReciteLive")), hydrateFallbackElement: hydrate },
   { path: "/quran/mushaf/:page", lazy: page(() => import("@/pages/Quran/MushafReader")), hydrateFallbackElement: hydrate },
   { path: "/splash", lazy: page(() => import("@/pages/Auth/Splash")) },
