@@ -9,11 +9,15 @@ export interface Chapter {
   bismillah_pre: boolean
 }
 
+/** A piece of a word; `rule` is the Tajweed rule that colours it (when known). */
+export interface Seg { text: string; rule?: string }
+
 export interface Word {
   position: number
   char_type_name: "word" | "end" | "pause" | string
   text_uthmani?: string
   text_indopak?: string
+  tj?: Seg[]
   line_number?: number
   page_number?: number
 }
@@ -27,6 +31,7 @@ export interface Verse {
   hizb_number?: number
   text_uthmani: string
   text_indopak?: string
+  text_uthmani_tajweed?: string
   words?: Word[]
   translations?: { id: number; text: string; resource_id: number }[]
 }

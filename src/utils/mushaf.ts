@@ -1,8 +1,9 @@
 import type { Verse } from "@/types/quran"
 import { parseVerseKey } from "@/utils/quran"
+import type { Seg } from "@/types/quran"
 import { isMarkOnly } from "@/utils/arabic"
 
-export interface MWord { key: string; verse: number; end: boolean; text: string }
+export interface MWord { key: string; verse: number; end: boolean; text: string; tj?: Seg[] }
 export interface MLine { no: number; words: MWord[]; header?: number }
 
 export type Row =
@@ -31,7 +32,7 @@ export function buildLines(verses: Verse[]): Map<number, MLine> | null {
         if (prev && !prev.end) { prev.text += "\u00a0" + text.trim(); map.set(w.line_number, line); continue }
         text = "\u00a0" + text.trim()
       }
-      line.words.push({ key: v.verse_key, verse: v.verse_number, end, text })
+      line.words.push({ key: v.verse_key, verse: v.verse_number, end, text, tj: w.tj })
       map.set(w.line_number, line)
     }
   }

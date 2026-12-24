@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
-import { ArrowLeft, Bookmark, Brain, ChevronLeft, ChevronRight, Headphones, Loader2, Mic, Play, Rows3, Search, Type, X, ZoomIn, ZoomOut } from "lucide-react"
+import { ArrowLeft, Bookmark, Brain, ChevronLeft, ChevronRight, Headphones, Loader2, Mic, Palette, Play, Rows3, Search, Type, X, ZoomIn, ZoomOut } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import AyahMarker from "@/components/quran/AyahMarker"
 import { hasSigns, stripSigns } from "@/utils/signs"
 import { useSigns } from "@/hooks/useSigns"
+import { getTajweed, useTajweed } from "@/hooks/useTajweed"
+import TajWord from "@/components/quran/TajWord"
+import TajweedLegend from "@/components/quran/TajweedLegend"
 import AudioControls from "@/components/audio/AudioControls"
 import { useAudio } from "@/components/audio/AudioProvider"
 import { usePrefs } from "@/app/prefs"
@@ -21,24 +24,28 @@ import { clampPage, parseVerseKey, toArabicIndic, TOTAL_PAGES } from "@/utils/qu
 import type { Chapter, Verse } from "@/types/quran"
 
 const cache = new Map<string, Verse[]>()
-const ckey = (page: number, script: Script) => `${script}:${page}`
+const ckey = (page: number, script: Script) => `${script}:${getTajweed() ? "t" : "p"}:${page}`
 async function load(page: number, script: Script): Promise<Verse[]> {
   const k = ckey(page, script)
   const hit = cache.get(k)
   if (hit) return hit
-  const v = await getVersesByPage(page, script)
+  let v: Verse[]
+  if (getTajweed() && script === "madinah") {
+    try { v = await getVersesByPage(page, script, true) } catch { v = await getVersesByPage(page, script) } // no Tajweed data from the provider: plain text
+  } else v = await getVersesByPage(page, script)
   cache.set(k, v)
   if (cache.size > 40) cache.delete(cache.keys().next().value as string)
   return v
 }
 
-type Sheet = "none" | "audio" | "goto" | "verse"
+type Sheet = "none" | "audio" | "goto" | "verse" | "tajweed"
 type Anim = "idle" | "out-next" | "out-prev" | "in-next" | "in-prev"
 const OUT_MS = 160
 const msg = (e: unknown) => (e instanceof Error ? e.message : "Could not load this page.")
 
-export default function MushafReader() {
+function MushafReaderInner() {
   const { hideSigns } = useSigns()
+  const { tajweed, setTajweed } = useTajweed()
   const { page: p } = useParams()
   const page = clampPage(Number(p)) // where we are going
   const nav = useNavigate()
@@ -307,7 +314,7 @@ export default function MushafReader() {
                       {r.line.words.map((w, k) => (
                         <span key={k} className={`rounded-[3px] ${centered ? "" : "text-center"} ${wordCls(w.key)} ${!hideSigns && hasSigns(w.text) ? "qh-alt" : ""}`} style={centered ? undefined : { flex: "1 1 auto" }}
                           onClick={(e) => { e.stopPropagation(); setSel(w.key); setSheet("verse"); setBars(false) }}>
-                          {w.end ? <AyahMarker n={w.verse} /> : hideSigns ? stripSigns(w.text) : w.text}
+                          {w.end ? <AyahMarker n={w.verse} /> : hideSigns ? stripSigns(w.text) : <TajWord text={w.text} tj={w.tj} on={tajweed} />}
                         </span>
                       ))}
                     </div>
@@ -357,6 +364,7 @@ export default function MushafReader() {
                 <button onClick={() => { setSheet("audio"); setBars(false) }} className="flex flex-col items-center gap-1 text-xs"><Headphones className="size-5" />Listen</button>
                 <button onClick={() => { setSheet("goto"); setBars(false) }} className="flex flex-col items-center gap-1 text-xs"><Search className="size-5" />Go to page</button>
                 <button disabled={!firstRef} onClick={() => firstRef && void toggleBookmark({ surah: firstRef.surah, ayah: firstRef.ayah, page: shownPage })} className="flex flex-col items-center gap-1 text-xs"><Bookmark className="size-5" />Bookmark</button>
+                <button onClick={() => { setSheet("tajweed"); setBars(false) }} className="flex flex-col items-center gap-1 text-xs"><Palette className="size-5" />Tajweed</button>
               </div>
               <button aria-label="Previous page" disabled={page <= 1} onClick={() => go(page - 1)} className="grid size-11 place-items-center rounded-full bg-white/10 active:bg-white/20 disabled:opacity-40"><ChevronRight className="size-6" /></button>
             </div>
@@ -367,10 +375,11 @@ export default function MushafReader() {
       {sheet !== "none" && (
         <div className="absolute inset-x-0 bottom-0 rounded-t-2xl bg-card p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-card-foreground shadow-2xl" onClick={(e) => e.stopPropagation()}>
           <div className="mb-3 flex items-center justify-between">
-            <p className="font-medium">{sheet === "audio" ? "Listen from this page" : sheet === "goto" ? "Go to page" : `Ayah ${sel}`}</p>
+            <p className="font-medium">{sheet === "audio" ? "Listen from this page" : sheet === "goto" ? "Go to page" : sheet === "tajweed" ? "Tajweed colours" : `Ayah ${sel}`}</p>
             <button aria-label="Close" onClick={() => { setSheet("none"); setSel(null) }} className="grid size-9 place-items-center rounded-full bg-secondary"><X className="size-4" /></button>
           </div>
           {sheet === "audio" && firstRef && <AudioControls surah={firstRef.surah} from={firstRef.ayah} />}
+          {sheet === "tajweed" && <TajweedLegend on={tajweed} onToggle={setTajweed} />}
           {sheet === "goto" && (
             <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); const n = Number(jump); if (Number.isInteger(n) && n >= 1 && n <= TOTAL_PAGES) { go(n); setJump(""); setSheet("none") } }}>
               <Input autoFocus inputMode="numeric" aria-label="Page number" placeholder="1 – 604" value={jump} onChange={(e) => setJump(e.target.value)} />
@@ -405,4 +414,10 @@ function Banner({ ch, bism }: { ch?: Chapter; bism?: string }) {
       {bism && <div className="text-center" style={{ fontSize: "0.85em" }}>{bism}</div>}
     </div>
   )
+}
+
+/** Turning Tajweed colours on or off starts a fresh reader, so the page reloads with the right data. */
+export default function MushafReader() {
+  const { tajweed } = useTajweed()
+  return <MushafReaderInner key={tajweed ? "tajweed" : "plain"} />
 }

@@ -1,11 +1,20 @@
 import { env } from "@/lib/env"
 import { getDB, kvGet, kvSet } from "@/services/offline/db"
 import { reciterFolder } from "@/services/audio/reciters"
+import { attachTajweed } from "@/utils/tajweed"
 import type { Chapter, Juz, Reciter, TranslationInfo, Verse, VerseAudio } from "@/types/quran"
 
 export class QuranApiError extends Error {}
 
 export type Script = "madinah" | "indopak"
+
+/** Adds Tajweed colours to the words. Throws if the provider sent no Tajweed data at all. */
+export function applyTajweed(verses: Verse[], on: boolean): Verse[] {
+  if (!on) return verses
+  if (!verses.some((v) => v.text_uthmani_tajweed)) throw new QuranApiError("Tajweed colours are not available from the Quran content provider.")
+  for (const v of verses) if (v.text_uthmani_tajweed && v.words) attachTajweed(v.words, v.text_uthmani_tajweed)
+  return verses
+}
 
 /** For the Indo-Pak script, the provider's `text_indopak` replaces the text shown. Throws if the provider did not send it. */
 export function applyScript(verses: Verse[], script: Script): Verse[] {
@@ -92,21 +101,22 @@ export async function getVersesByChapter(chapter: number, translationId?: number
 }
 
 /** Verses of one Madinah Mushaf page, with word-level line numbers. */
-export async function getVersesByPage(page: number, script: Script = "madinah"): Promise<Verse[]> {
+export async function getVersesByPage(page: number, script: Script = "madinah", tajweed = false): Promise<Verse[]> {
   const db = await getDB()
-  const key = script === "indopak" ? 1000 + page : page // Indo-Pak copies are kept apart from the downloaded Madinah pages
+  const tj = tajweed && script === "madinah"
+  const key = tj ? 2000 + page : script === "indopak" ? 1000 + page : page // Indo-Pak copies are kept apart from the downloaded Madinah pages
   const local = await db.get("pageText", key)
   if (local) return local
-  const fresh = applyScript(await fetchPageRemote(page, script), script)
+  const fresh = applyTajweed(applyScript(await fetchPageRemote(page, script, tj), script), tj)
   void db.put("pageText", fresh, key).catch(() => undefined) // remember it: next time this page opens instantly, even offline
   return fresh
 }
 
-export async function fetchPageRemote(page: number, script: Script = "madinah"): Promise<Verse[]> {
+export async function fetchPageRemote(page: number, script: Script = "madinah", tajweed = false): Promise<Verse[]> {
   const ip = script === "indopak"
   return getAllPages<{ verses: Verse[] } & Paged, Verse>(
     `/verses/by_page/${page}`,
-    { words: true, word_fields: ip ? "text_uthmani,text_indopak,line_number,page_number" : "text_uthmani,line_number,page_number", fields: ip ? "text_uthmani,text_indopak" : "text_uthmani" },
+    { words: true, word_fields: ip ? "text_uthmani,text_indopak,line_number,page_number" : "text_uthmani,line_number,page_number", fields: ip ? "text_uthmani,text_indopak" : tajweed ? "text_uthmani,text_uthmani_tajweed" : "text_uthmani" },
     (r) => r.verses
   )
 }

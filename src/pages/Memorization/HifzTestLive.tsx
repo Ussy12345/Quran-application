@@ -7,6 +7,7 @@ import { useAudio } from "@/components/audio/AudioProvider"
 import { usePrefs } from "@/app/prefs"
 import { useAsync } from "@/hooks/useAsync"
 import { useReciter } from "@/hooks/useReciter"
+import { useTajweed } from "@/hooks/useTajweed"
 import { speechSupported, useSpeech } from "@/hooks/useSpeech"
 import { getBismillahText, getChapters, getVerseByKey, getVersesByPage } from "@/services/quran/api"
 import { confirmMemorized, startItem } from "@/services/offline/repo"
@@ -14,6 +15,7 @@ import { alignPrefix, confirmedMistakes, type WordState } from "@/utils/liveAlig
 import { normalizeWord, tokenize } from "@/utils/arabic"
 import { buildLines, buildRows, type Row } from "@/utils/mushaf"
 import { countRuns, MAX_MISTAKES } from "@/utils/memTest"
+import { rulesIn } from "@/utils/tajweed"
 import { parseVerseKey, TOTAL_PAGES } from "@/utils/quran"
 import type { Verse } from "@/types/quran"
 
@@ -49,7 +51,8 @@ export default function HifzTestLive() {
 
   const [page, setPage] = useState<number | null>(null)
   const [startPage, setStartPage] = useState<number | null>(null)
-  const [loaded, setLoaded] = useState<{ page: number; verses: Verse[] } | null>(null)
+  const [loaded, setLoaded] = useState<{ page: number; verses: Verse[]; tj: boolean } | null>(null)
+  const { tajweed, setTajweed } = useTajweed("test")
   const [loadErr, setLoadErr] = useState<string | null>(null)
   const [phase, setPhase] = useState<Phase>("idle")
   const [heardText, setHeardText] = useState("")
@@ -61,6 +64,7 @@ export default function HifzTestLive() {
   const [sheet, setSheet] = useState<"none" | "settings" | "consent" | "result">("none")
   const [strict, setStrict] = useState(() => flag("qh-live-strict", false))
   const [tries, setTries] = useState(0)
+  const [fixKeyNow, setFixKeyNow] = useState<string | null>(null)
   const redRef = useRef<number[]>([])
   const fix = useRef<{ first: number; ayahFirst: number } | null>(null)
   const lastFixed = useRef<number | null>(null)
@@ -76,9 +80,14 @@ export default function HifzTestLive() {
     if (page === null) return
     let alive = true
     setLoadErr(null)
-    getVersesByPage(page).then((v) => alive && setLoaded({ page, verses: v })).catch((e: unknown) => alive && setLoadErr(e instanceof Error ? e.message : "Could not load this page."))
+    ;(async () => {
+      if (tajweed) {
+        try { return { verses: await getVersesByPage(page, "madinah", true), tj: true } } catch { /* the provider has no Tajweed data: carry on without colours */ }
+      }
+      return { verses: await getVersesByPage(page), tj: false }
+    })().then((r) => alive && setLoaded({ page, ...r })).catch((e: unknown) => alive && setLoadErr(e instanceof Error ? e.message : "Could not load this page."))
     return () => { alive = false }
-  }, [page])
+  }, [page, tajweed])
 
   const layout = useMemo(() => {
     if (!loaded) return null
@@ -132,6 +141,7 @@ export default function HifzTestLive() {
     lastFixed.current === first ? setTries((t) => t + 1) : setTries(1)
     lastFixed.current = first
     fix.current = { first, ayahFirst: layout.firstOf.get(refWords[first].key) ?? first }
+    setFixKeyNow(refWords[first].key)
     setPhase("fixing")
   }, [al]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -212,10 +222,21 @@ export default function HifzTestLive() {
   }
 
   const redSet = useMemo(() => new Set(red), [red])
+  const fixRules = useMemo(() => {
+    if (!layout?.rows || !fixKeyNow) return []
+    const tjs: (import("@/types/quran").Seg[] | undefined)[] = []
+    layout.rows.forEach((r) => { if (r.kind === "line") r.line.words.forEach((w) => { if (w.key === fixKeyNow && !w.end) tjs.push(w.tj) }) })
+    return rulesIn(tjs)
+  }, [layout, fixKeyNow])
   const revealAll = phase === "failed" || phase === "stopped" || phase === "passed"
-  const wordClass = (ri: number, wi: number): string => {
+  const isRevealed = (ri: number, wi: number): boolean => {
     const idx = layout?.idxAt.get(`${ri}:${wi}`)
-    if (idx === undefined) return ""
+    return idx !== undefined && (revealAll || states[idx] === "ok")
+  }
+  const wordClass = (ri: number, wi: number, isEnd: boolean): string => {
+    const idx = layout?.idxAt.get(`${ri}:${wi}`)
+    if (isEnd) return ""
+    if (idx === undefined) return revealAll ? "" : dark ? "bg-[#1D3A2E] text-transparent" : "bg-[#EDE7D3] text-transparent" // not part of the test: also hidden
     const wasRed = redSet.has(idx)
     if (wasRed && states[idx] !== "ok") return dark ? "bg-[#7A3326] text-[#FFE3DA] underline decoration-wavy" : "bg-[#FFC9B8] text-[#7A2415] underline decoration-[#C2412D] decoration-wavy"
     if (wasRed) return dark ? "bg-[#2E7A52]" : "bg-[#A9DDB9]"
@@ -250,7 +271,7 @@ export default function HifzTestLive() {
       {loadErr && <div role="alert" className="m-4 rounded-xl bg-destructive/10 p-3 text-sm text-destructive">{loadErr}</div>}
       {!layout && !loadErr && <div className="m-6 text-center text-sm text-muted-foreground" role="status">Loading the page…</div>}
       {layout && !layout.rows && <div className="m-6 text-center text-sm">The line layout for this page is not available, so the test cannot follow it.</div>}
-      {layout?.rows && loaded && <MushafPage rows={layout.rows} page={loaded.page} byId={byId} bism={bism.data} wordClass={(ri, wi) => wordClass(ri, wi)} />}
+      {layout?.rows && loaded && <MushafPage rows={layout.rows} page={loaded.page} byId={byId} bism={revealAll ? bism.data : ""} wordClass={(ri, wi, w) => wordClass(ri, wi, w.end)} showTajweed={(ri, wi) => loaded.tj && isRevealed(ri, wi)} />}
 
       <div className="shrink-0 bg-[#123D32] px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-2 text-[#F7F4EA]">
         {err && <p role="alert" className="mb-2 rounded-lg bg-white/15 px-3 py-2 text-xs">{err}</p>}
@@ -259,6 +280,15 @@ export default function HifzTestLive() {
           <p className={`shrink-0 ${runs > MAX_MISTAKES ? "text-[#FFB4A2]" : ""}`}>Mistakes: {Math.min(runs, MAX_MISTAKES + 1)}/{MAX_MISTAKES}</p>
         </div>
 
+        {phase === "fixing" && fixRules.length > 0 && (
+          <div className="mb-2 rounded-lg bg-white/10 px-3 py-2 text-xs">
+            <p className="mb-1 font-medium">Tajweed in this Ayah, take care of:</p>
+            <div className="flex flex-wrap gap-x-3 gap-y-1">
+              {fixRules.map((r) => <span key={r.key} className="inline-flex items-center gap-1"><span aria-hidden="true" className="size-2.5 rounded-full" style={{ background: r.color }} />{r.en}</span>)}
+            </div>
+            <p className="mt-1 text-[#F7F4EA]/70">Press Hear it and listen to how the reciter applies them.</p>
+          </div>
+        )}
         {phase === "fixing" ? (
           <div className="grid grid-cols-2 gap-2">
             <Button variant="outline" className="border-white/30 bg-transparent text-[#F7F4EA] hover:bg-white/10" onClick={hear} disabled={selected?.id == null}><Headphones /> Hear it</Button>
@@ -293,7 +323,9 @@ export default function HifzTestLive() {
           {sheet === "settings" && (
             <div className="space-y-3 text-sm">
               <label className="flex items-center justify-between gap-3"><span>Strict (also marks close-sounding words)</span><input type="checkbox" checked={strict} onChange={(e) => { setStrict(e.target.checked); localStorage.setItem("qh-live-strict", e.target.checked ? "1" : "0") }} /></label>
-              <p className="text-xs text-muted-foreground">Speech recognition checks which words you said. It cannot judge Tajweed (articulation, madd length, ghunnah and so on). Please also recite to a qualified teacher.</p>
+              <label className="flex items-center justify-between gap-3"><span>Tajweed colours on words you have recited</span><input type="checkbox" checked={tajweed} onChange={(e) => setTajweed(e.target.checked)} /></label>
+              <p className="text-xs text-muted-foreground">The colours show where Tajweed rules apply (ghunnah, idgham, iqlab, ikhfa, qalqalah, the madds and more). The test checks which words you said. It cannot hear whether you apply Tajweed (articulation, madd length, ghunnah and so on), because speech recognition returns words only. Please also recite to a qualified teacher.</p>
+              {tajweed && loaded && !loaded.tj && <p className="text-xs text-destructive">The Quran provider is not supplying Tajweed colours right now.</p>}
               <details><summary className="cursor-pointer">What the microphone heard</summary><p dir="rtl" lang="ar" className="mt-2 max-h-28 overflow-auto font-arabic">{heardWords.slice(-40).join(" ") || "—"}</p></details>
             </div>
           )}
